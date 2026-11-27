@@ -1,0 +1,17 @@
+services:
+  api:
+    build: .
+    ports:
+      - "${HOST_PORT:-8000}:8000"
+    environment:
+      API_KEYS: ${API_KEYS:-local-dev-key}
+      PROVIDER: ${PROVIDER:-fake}
+      MODEL: ${MODEL:-fake-1}
+      # To use Ollama running on your machine: PROVIDER=openai_compat, MODEL=<pinned tag>
+      # and OPENAI_BASE_URL=http://host.docker.internal:11434/v1
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-http://host.docker.internal:11434/v1}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    extra_hosts:
+      # Makes host.docker.internal resolve on Linux too (Docker Desktop provides it already).
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
