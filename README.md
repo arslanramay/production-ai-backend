@@ -1,10 +1,10 @@
-# production-ai-backend
+# Production AI Backend: a FastAPI Reference Service for LLM APIs
 
 A small FastAPI service that puts an LLM behind an HTTP API the way you would in production: API keys, rate limits, idempotent retries, timeouts, backoff, request IDs, JSON logs, usage and cost records, and an eval harness next to the code.
 
 It runs with no API keys and no network. The default provider is a deterministic fake, so you can clone it, run it and read the tests in a few minutes. Point it at Ollama or any OpenAI-compatible server when you want a real model.
 
-It is a reference, not a framework. Each production concern is one short file with its own tests, so you can lift the parts you need into your own service.
+It is a reference, not a framework. Each production concern is one short file with its own tests, so you can lift the parts you need into your own service. It is for Python developers who want to see how to put an LLM behind a FastAPI API.
 
 ## Contents
 
@@ -18,6 +18,8 @@ It is a reference, not a framework. Each production concern is one short file wi
 - [What is deliberately not here](#what-is-deliberately-not-here)
 - [Running it on AWS](#running-it-on-aws)
 - [Roadmap](#roadmap)
+- [FAQ](#faq)
+- [Related repositories](#related-repositories)
 - [License](#license)
 
 ## Quick start
@@ -169,7 +171,7 @@ curl -s localhost:8000/v1/chat \
 | Token and cost record per request | [app/usage.py](app/usage.py) | Exact decimals; logged as `usage_recorded` |
 | Graceful errors | [app/errors.py](app/errors.py), [app/middleware.py](app/middleware.py) | One error shape; no stack traces to clients |
 | Streaming that fails cleanly | [app/service.py](app/service.py) | Retries before the first token only |
-| Versioned prompt | [app/prompts/](app/prompts/) | The prompt's content hash is logged with each usage record |
+| Versioned prompt | [app/prompts/system.md](app/prompts/system.md) | The prompt's content hash is logged with each usage record |
 | Health and readiness | [app/routes/health.py](app/routes/health.py) | Liveness never depends on the provider |
 
 The request flow, step by step, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -254,6 +256,33 @@ Nothing here is AWS-specific, which is the point: the same container runs anywhe
 - A NestJS version of the same service, with the same endpoints, error codes and test cases. Planned, not built.
 - A Redis-backed rate limiter and idempotency store behind the existing interfaces.
 - Model-graded eval checks with a written rubric.
+
+## FAQ
+
+### How do I stream LLM responses from FastAPI?
+
+`POST /v1/chat/stream` returns the answer as Server-Sent Events: one `token` event per piece of text, then a `done` event with the usage record. If the provider fails after tokens have been sent, the stream ends with an `event: error` frame instead of `done`. See [Streaming](#streaming) for a full example and [app/service.py](app/service.py) for the code.
+
+### How do idempotency keys stop duplicate LLM calls on retry?
+
+Send an `Idempotency-Key` header. The first call runs the model and the service stores the response. A retry with the same key gets the stored response back, with the header `idempotent-replayed: true`, and the model is not called again. Keys are scoped per API key and expire after a TTL. See [Idempotent retries](#idempotent-retries).
+
+### Can I run it with a local model instead of OpenAI?
+
+Yes. Set `PROVIDER=openai_compat` and point `OPENAI_BASE_URL` at Ollama, vLLM, LM Studio, LiteLLM or any server with an OpenAI-style `/chat/completions` endpoint. With no settings at all it uses a deterministic fake provider, so it runs with no API keys and no network. See [Using a real model](#using-a-real-model).
+
+### How does it limit requests per API key?
+
+Each API key gets its own in-memory token bucket. When the bucket is empty the service answers `429 rate_limited` with a `Retry-After` header. The state lives in memory, so run it as one process or move the bucket to Redis first. See [app/rate_limit.py](app/rate_limit.py).
+
+## Related repositories
+
+- [llm-evals-and-guardrails-guide](https://github.com/arslanramay/llm-evals-and-guardrails-guide) — go here for evals beyond the deterministic checks in this repo, and for defences against prompt injection
+- [rag-pipeline-cookbook](https://github.com/arslanramay/rag-pipeline-cookbook) — go here to add retrieval to a service like this one
+- [mcp-server-cookbook](https://github.com/arslanramay/mcp-server-cookbook) — go here to expose tools to AI clients over the Model Context Protocol
+- [ai-agent-frameworks-compared](https://github.com/arslanramay/ai-agent-frameworks-compared) — go here when you need an agent loop and tool calling, which this repo leaves out
+- [awesome-aws-ai-engineering](https://github.com/arslanramay/awesome-aws-ai-engineering) — go here for AWS options for running and hosting a service like this
+- [ai-engineering-toolkit](https://github.com/arslanramay/ai-engineering-toolkit) — go here for a wider list of tools for building LLM apps
 
 ## License
 
